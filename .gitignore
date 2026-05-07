@@ -1,0 +1,19 @@
+# Vault and secrets — never commit
+.vault/
+*.enc
+.audit.log
+.audit.sha256
+
+# Runtime artifacts
+*.lock
+/tmp/
+
+# Editor
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Test artifacts
+/tests/tmp/

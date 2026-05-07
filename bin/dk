@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEPLOYKIT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export DEPLOYKIT_ROOT
+
+source "${DEPLOYKIT_ROOT}/lib/core.sh"
+source "${DEPLOYKIT_ROOT}/lib/config.sh"
+source "${DEPLOYKIT_ROOT}/lib/deploy.sh"
+source "${DEPLOYKIT_ROOT}/lib/health.sh"
+source "${DEPLOYKIT_ROOT}/lib/rollback.sh"
+
+usage() {
+  cat <<EOF
+deploykit (dk) — Deployment management toolkit
+
+Usage: dk <command> [options]
+
+Commands:
+  deploy <release-path>                     Deploy a release directory
+  deploy <release-path> --health <type> <target> [<extra>]
+                                            Deploy then verify with a health check
+  health http <url> [<expected-status>]     Check HTTP endpoint
+  health tcp  <host> <port>                 Check TCP port
+  rollback                                  Roll back to previous release
+  rollback list                             List available releases
+  rollback current                          Show current release path
+  config load <env>                         Load environment config file
+  config validate <VAR>...                  Assert required variables are set
+  config list <env>                         List variable names in a config file
+
+Options:
+  -h, --help    Show this help
+EOF
+}
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  deploy)
+    release_path="${1:-}"
+    shift || true
+    if [[ "${1:-}" == "--health" ]]; then
+      shift
+      deploy_with_health_check "$release_path" "$@"
+    else
+      deploy "$release_path"
+    fi
+    ;;
+  health)
+    check_type="${1:-}"
+    shift || true
+    health_wait "$check_type" "$@"
+    ;;
+  rollback)
+    sub="${1:-execute}"
+    shift || true
+    case "$sub" in
+      execute|"") rollback_execute ;;
+      list)       rollback_list ;;
+      current)    rollback_current ;;
+      *)          die "Unknown rollback subcommand: $sub" ;;
+    esac
+    ;;
+  config)
+    sub="${1:-}"
+    shift || true
+    case "$sub" in
+      load)     config_load "$@" ;;
+      validate) config_validate "$@" ;;
+      list)     config_list "$@" ;;
+      *)        die "Unknown config subcommand: $sub" ;;
+    esac
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  "")
+    usage
+    exit 1
+    ;;
+  *)
+    die "Unknown command: $cmd (run 'dk help' for usage)"
+    ;;
+esac
