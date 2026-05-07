@@ -6,6 +6,41 @@ source "${DEPLOYKIT_ROOT}/lib/core.sh"
 
 CONFIG_DIR="${CONFIG_DIR:-${DEPLOYKIT_ROOT}/config}"
 
+# Resolve ${SECRET:name} references in a config value using the secrets vault.
+# Requires lib/secrets.sh to be sourced and VAULT_PASS to be set.
+_config_resolve_secret_refs() {
+  local value="$1"
+  local resolved="$value"
+  local ref name secret_val
+
+  while [[ "$resolved" =~ \$\{SECRET:([a-zA-Z_][a-zA-Z0-9_]*)\} ]]; do
+    name="${BASH_REMATCH[1]}"
+    if ! secret_val=$(secret_get "$name" 2>/dev/null); then
+      die "Config references undefined secret: $name"
+    fi
+    resolved="${resolved/\$\{SECRET:${name}\}/$secret_val}"
+  done
+
+  printf '%s' "$resolved"
+}
+
+# Expand any ${SECRET:name} references in currently-exported variables.
+config_resolve_secrets() {
+  if ! declare -f secret_get >/dev/null 2>&1; then
+    die "config_resolve_secrets: lib/secrets.sh must be sourced first"
+  fi
+
+  local var val resolved
+  while IFS= read -r var; do
+    val="${!var:-}"
+    if [[ "$val" == *'${SECRET:'* ]]; then
+      resolved=$(_config_resolve_secret_refs "$val")
+      export "$var"="$resolved"
+      log_info "Resolved secret reference in: $var"
+    fi
+  done < <(compgen -e)
+}
+
 config_load() {
   local env="${1:-}"
   [[ -n "$env" ]] || die "config_load: environment name required"
